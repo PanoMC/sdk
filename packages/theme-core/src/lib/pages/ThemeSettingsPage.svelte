@@ -313,8 +313,27 @@
     return merged;
   })();
 
+  // Optional tab groups (`settingsSchema.groups`: groupId -> member tab ids). A group is shown as one tab
+  // and saves / resets / dirty-checks the keys of all its member tabs together. Each key still belongs
+  // to exactly one tab, so a group never makes save ambiguous.
+  const tabGroups = (() => {
+    const groups = settingsSchemaExtension?.groups;
+    const out = {};
+    if (!groups || typeof groups !== "object" || Array.isArray(groups)) return out;
+    for (const group in groups) {
+      if (Array.isArray(groups[group])) out[group] = groups[group].filter((tab) => tabKeys[tab]);
+    }
+    return out;
+  })();
+
+  // The settings keys a tab (or a group) covers.
+  const keysOf = (tab) =>
+    tabGroups[tab]
+      ? [...new Set(tabGroups[tab].flatMap((member) => tabKeys[member]))]
+      : tabKeys[tab] ?? [];
+
   const checkTabChanged = (tab, current, original) => {
-    return tabKeys[tab]?.some((key) => {
+    return keysOf(tab).some((key) => {
       if (
         key === "backgroundImage" ||
         key === "headerBackgroundImage" ||
@@ -329,7 +348,7 @@
   };
 
   const checkTabHasData = (tab, original) => {
-    return tabKeys[tab]?.some((key) => {
+    return keysOf(tab).some((key) => {
       if (
         key === "backgroundImage" ||
         key === "headerBackgroundImage" ||
@@ -441,7 +460,7 @@
     if (!settingsToSave.files) settingsToSave.files = {};
     settingsToSave.uploads = { ...($themeSettings.uploads || {}) };
 
-    tabKeys[$activeTab].forEach((key) => {
+    keysOf($activeTab).forEach((key) => {
       if (
         key === "backgroundImage" ||
         key === "headerBackgroundImage" ||
@@ -460,7 +479,7 @@
     // Only send the relevant uploads
     if (settingsToSave.uploads) {
       Object.keys(settingsToSave.uploads).forEach((key) => {
-        if (!tabKeys[$activeTab].includes(key)) {
+        if (!keysOf($activeTab).includes(key)) {
           delete settingsToSave.uploads[key];
         }
       });
@@ -489,7 +508,7 @@
       const settingsToSave = structuredClone($originalThemeSettings);
       if (!settingsToSave.files) settingsToSave.files = {};
 
-      tabKeys[$activeTab].forEach((key) => {
+      keysOf($activeTab).forEach((key) => {
         if (
           key === "backgroundImage" ||
           key === "headerBackgroundImage" ||

@@ -1011,7 +1011,7 @@ export async function runChecks(options = {}) {
     const settingsSchema = cfg.settingsSchema ?? null;
     if (settingsSchema != null) {
       if (typeof settingsSchema !== "object" || Array.isArray(settingsSchema)) {
-        error(null, "theme.config.js: settingsSchema must be an object ({ tabs?, defaultTab? })");
+        error(null, "theme.config.js: settingsSchema must be an object ({ tabs?, groups?, defaultTab? })");
       } else {
         // base tab -> keys, dropping the "_note" doc string (non-array values)
         const baseTabs = {};
@@ -1046,11 +1046,42 @@ export async function runChecks(options = {}) {
           }
         }
 
+        // Optional groups: groupId -> member tab ids, shown as one tab that saves / resets its members together.
+        const groups = settingsSchema.groups;
+        if (groups != null) {
+          if (typeof groups !== "object" || Array.isArray(groups)) {
+            error(null, "theme.config.js: settingsSchema.groups must be an object mapping groupId -> tabId[]");
+          } else {
+            const memberOf = {};
+            const memberTabs = new Set(tabSet);
+            for (const group in groups) {
+              const members = groups[group];
+              if (memberTabs.has(group)) {
+                error(null, `settingsSchema.groups: group id '${group}' is already a tab id — give the group its own id`);
+              }
+              if (!Array.isArray(members) || members.some((t) => typeof t !== "string")) {
+                error(null, `theme.config.js: settingsSchema.groups['${group}'] must be an array of tab ids`);
+                continue;
+              }
+              for (const tab of members) {
+                if (!memberTabs.has(tab)) {
+                  error(null, `settingsSchema.groups['${group}'] lists '${tab}', which is not a known tab (base tabs + your settingsSchema.tabs)`);
+                } else if (memberOf[tab] !== undefined && memberOf[tab] !== group) {
+                  error(null, `settingsSchema tab '${tab}' is in group '${group}' and in group '${memberOf[tab]}' — a tab can be in one group only`);
+                } else {
+                  memberOf[tab] = group;
+                }
+              }
+              tabSet.add(group);
+            }
+          }
+        }
+
         if (settingsSchema.defaultTab != null) {
           if (typeof settingsSchema.defaultTab !== "string") {
             error(null, "theme.config.js: settingsSchema.defaultTab must be a string");
           } else if (!tabSet.has(settingsSchema.defaultTab)) {
-            error(null, `settingsSchema.defaultTab '${settingsSchema.defaultTab}' is not a known tab (base tabs + your settingsSchema.tabs) — the settings page would open on an empty tab; pick an existing tab`);
+            error(null, `settingsSchema.defaultTab '${settingsSchema.defaultTab}' is not a known tab (base tabs + your settingsSchema.tabs + groups) — the settings page would open on an empty tab; pick an existing tab`);
           }
         }
       }
