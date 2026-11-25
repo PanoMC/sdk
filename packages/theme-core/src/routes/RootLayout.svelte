@@ -8,6 +8,7 @@
   import FallbackLinks from "$pano/lib/components/FallbackLinks.svelte";
   import MainLayout from "$pano/lib/layouts/MainLayout.svelte";
   import { getThemeProvides } from "$pano/registry/index.js";
+  import { installModalStacking } from "$pano/lib/modalStacking.js";
   import {
     createFallbackStyles,
     setActiveFallbackStyles,
@@ -38,6 +39,8 @@
     if (!$page.error) {
       markAppBooted();
     }
+    // Modals of plugin views stay above their backdrop even inside a theme's stacking contexts.
+    return installModalStacking(document);
   });
 </script>
 
