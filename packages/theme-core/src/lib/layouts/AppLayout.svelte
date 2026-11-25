@@ -1,3 +1,8 @@
+<!-- This request's language: the server hook copies it into <html lang> (uppercase "i" → "İ" in Turkish etc.). -->
+<svelte:head>
+  {#if pageLang}<meta name="pano-lang" content={pageLang} />{/if}
+</svelte:head>
+
 <PageHead
   meta={$page.data?.meta}
   siteInfo={$session.siteInfo}
@@ -47,6 +52,8 @@
   import { avatarVersion } from "$pano/lib/Store.js";
   import PageHead from "$pano/lib/components/PageHead.svelte";
   import { resolvePageTitle } from "$pano/lib/pageTitle.util.js";
+  import { currentLanguage } from "$pano/lib/language.util.js";
+  import { browser } from "$app/env";
 
   export let data = undefined;
 
@@ -62,6 +69,11 @@
   // Layout view resolution: every layout uses a UNIQUE data key (appLayoutView)
   // because SvelteKit merges all layout+page load results into one bag —
   // a generic `View` key gets clobbered by deeper layouts/pages.
+  // The page language: this request's resolved language on the server (per request, not the shared store), the
+  // visitor's current choice in the browser, where it also follows a language switch without a reload.
+  $: pageLang = ((browser && $currentLanguage?.code) || (data ?? $page.data)?.language?.code || "").trim();
+  $: if (browser && pageLang && document.documentElement.lang !== pageLang) document.documentElement.lang = pageLang;
+
   $: viewData = data ?? $page.data;
   $: layoutView = viewData?.appLayoutView ?? $page.data.appLayoutView;
 </script>

@@ -175,6 +175,19 @@ export function redirectRenamedPath(event, base = "") {
 const IMPORT_MAP_PLACEHOLDER = "%pano_lib_import%";
 const IMPORT_MAP_PLACEHOLDER_LEN = IMPORT_MAP_PLACEHOLDER.length;
 
+const PAGE_LANG_META = /<meta name="pano-lang" content="([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)"/;
+
+/**
+ * Copies the language the app layout rendered (`<meta name="pano-lang">`) into `<html lang>`, so the page is
+ * announced in the visitor's language and CSS case rules follow it (Turkish uppercase "i" is "İ").
+ * Pages without the marker keep the theme's own `lang`.
+ */
+export function applyPageLang(html) {
+  const match = PAGE_LANG_META.exec(html);
+  if (!match) return html;
+  return html.replace(/<html(\s[^>]*?)?\slang="[^"]*"/, (tag) => tag.replace(/lang="[^"]*"/, `lang="${match[1]}"`));
+}
+
 /**
  * @param {object} opts
  * @param {string} opts.internalLibsHash  content hash from the generated $lib/internalLibs.js
@@ -357,6 +370,7 @@ ${importMapEntries}
             importMap +
             html.substring(index + IMPORT_MAP_PLACEHOLDER_LEN);
         }
+        out = applyPageLang(out);
         return transformHtml ? transformHtml(out) : out;
       },
     });
