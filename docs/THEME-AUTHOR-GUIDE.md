@@ -243,6 +243,13 @@ real tab (a base tab or one of yours). A key that is only *read* in markup (no
 input in the settings view) needs no schema entry — just leave a code comment
 noting it.
 
+**It must look like the panel.** In the panel the page runs in an iframe where the engine removes every theme
+stylesheet and unmarked `<style>` (`removeExistingStyles()` in `ThemeSettingsLayoutLogics.js`) and the panel injects
+its own CSS. So extend the engine markup instead of styling it: one `card`, one `nav nav-tabs card-header-tabs` row with
+your tabs after the base tabs, the engine's field rows and Save / Reset buttons, Bootstrap classes only. No component
+`<style>`, no `{@html '<style …>'}`, no `data-svelte-h` trick, no theme fonts or colours; switch panes with Bootstrap's
+`active show` (or JS), never with CSS. Check it in the panel (View → Theme Settings).
+
 ## Rules the checker enforces
 
 - `svelte` pinned exactly to core's version (plugins share the host runtime;
