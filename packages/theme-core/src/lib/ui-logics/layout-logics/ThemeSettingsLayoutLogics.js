@@ -9,11 +9,35 @@ import { browser } from "$app/env";
 // that origin and are taken only from the parent window on it.
 const panelOrigin = () => window.location.origin;
 
+/**
+ * The elements that lay out the page: the body's children, looking through wrappers without a box of their own
+ * (SvelteKit wraps the app in a `display: contents` div).
+ */
+function contentBoxes(parent = document.body, out = []) {
+  for (const child of parent.children) {
+    if (window.getComputedStyle(child).display === "contents") contentBoxes(child, out);
+    else out.push(child);
+  }
+  return out;
+}
+
+/**
+ * The height of the content itself. document scrollHeight never drops below the iframe's own height, so after a long
+ * tab grew the iframe a shorter tab kept that height; the bottom edge of the content follows it both ways.
+ */
+export function contentHeight() {
+  let bottom = 0;
+  for (const box of contentBoxes()) {
+    const rect = box.getBoundingClientRect();
+    if (rect.height > 0) bottom = Math.max(bottom, rect.bottom);
+  }
+  const style = window.getComputedStyle(document.body);
+  const padding = (parseFloat(style.paddingBottom) || 0) + (parseFloat(style.marginBottom) || 0);
+  return Math.ceil(bottom + window.scrollY + padding);
+}
+
 function postHeight() {
-  const h = Math.max(
-    document.documentElement.scrollHeight,
-    document.body.scrollHeight
-  );
+  const h = contentHeight();
   window.parent.postMessage({ type: "theme-iframe-height", height: h }, panelOrigin());
 }
 
@@ -236,8 +260,31 @@ export function init() {
     // CSS inject and theme listener
     window.addEventListener("message", handleMessage);
 
+    // The body is as tall as the iframe, so it does not shrink with the content: watch the content boxes too, and
+    // pick up boxes added later.
     const ro = new ResizeObserver(postHeight);
+    const observed = new WeakSet();
+    const observeBoxes = () => {
+      for (const box of contentBoxes()) {
+        if (!observed.has(box)) {
+          observed.add(box);
+          ro.observe(box);
+        }
+      }
+    };
     ro.observe(document.body);
+    observeBoxes();
+    // At most one measurement per frame: typing in a field changes the DOM on every key.
+    let frame = 0;
+    const mo = new window.MutationObserver(() => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        observeBoxes();
+        postHeight();
+      });
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
 
     // hidden.set(false); // Wait for CSS injection
 
@@ -261,6 +308,8 @@ export function init() {
       window.removeEventListener("resize", postHeight);
       window.removeEventListener("message", handleMessage);
       ro.disconnect();
+      mo.disconnect();
+      if (frame) window.cancelAnimationFrame(frame);
     };
   });
 

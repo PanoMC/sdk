@@ -108,3 +108,28 @@ describe("theme-settings stylesheet loading", () => {
     expect(types).not.toContain("theme-settings-error");
   });
 });
+
+describe("theme-settings iframe height", () => {
+  const heightAfterPing = () => {
+    posted.length = 0;
+    send({ type: "theme-iframe-ping" });
+    return posted.filter((p) => p.data.type === "theme-iframe-height").at(-1)?.data.height;
+  };
+
+  test("the height follows the content down after a long tab, looking through display: contents wrappers", () => {
+    const wrapper = win.document.createElement("div");
+    wrapper.style.display = "contents";
+    const page = win.document.createElement("div");
+    wrapper.appendChild(page);
+    win.document.body.appendChild(wrapper);
+    let bottom = 1200;
+    page.getBoundingClientRect = () => ({ top: 0, bottom, height: bottom });
+    try {
+      expect(heightAfterPing()).toBe(1200);
+      bottom = 400;
+      expect(heightAfterPing()).toBe(400);
+    } finally {
+      wrapper.remove();
+    }
+  });
+});
