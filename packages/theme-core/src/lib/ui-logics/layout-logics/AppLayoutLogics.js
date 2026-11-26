@@ -218,6 +218,22 @@ export async function processServerLoad(event) {
   };
 }
 
+/**
+ * The main server's status (the `/sidebars/home` answer: mainServer, ipAddress, serverGameVersion, …) for a theme
+ * that shows it on every page (a hero badge, a navbar pill): `serverStatus: true` in theme.config.js. Loaded with the
+ * page, so the server-rendered page already shows it and nothing changes after the page opened. Pages read it as
+ * `$page.data.serverStatus`; null when the theme does not ask or the request failed.
+ */
+async function loadServerStatus(event) {
+  if (getThemeConfig()?.serverStatus !== true) return null;
+  try {
+    const body = await ApiUtil.get({ path: "/sidebars/home", request: event });
+    return body && !body.error ? body : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function processLoad(event) {
   const {
     data: {
@@ -348,14 +364,16 @@ export async function processLoad(event) {
   // After navbar lifecycle, the two view loads operate on independent viewIds,
   // theme:app:load writes to output but doesn't depend on view results,
   // and initLanguage is fully independent. Run them all in parallel.
-  const [, , , language] = await Promise.all([
+  const [, , , language, serverStatus] = await Promise.all([
     executeViewLoad("navbar-right", event),
     executeViewLoad("navbar-profile-dropdown", event),
     executeLifecycle("theme:app:load", output, event),
-    initLanguage(siteInfo.locale, event)
+    initLanguage(siteInfo.locale, event),
+    loadServerStatus(event),
   ]);
 
   output.language = language;
+  if (serverStatus) output.serverStatus = serverStatus;
 
   if (browser && !get(initialized)) {
     initNotificationListeners();
