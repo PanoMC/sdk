@@ -9,6 +9,7 @@
   import MainLayout from "$pano/lib/layouts/MainLayout.svelte";
   import { getThemeProvides } from "$pano/registry/index.js";
   import { installModalStacking } from "$pano/lib/modalStacking.js";
+  import { installLogoTrim } from "$pano/lib/logoTrim.js";
   import {
     createFallbackStyles,
     setActiveFallbackStyles,
@@ -40,7 +41,13 @@
       markAppBooted();
     }
     // Modals of plugin views stay above their backdrop even inside a theme's stacking contexts.
-    return installModalStacking(document);
+    const stopModalStacking = installModalStacking(document);
+    // Logos a theme marks with data-logo-trim lose their transparent margin.
+    const stopLogoTrim = installLogoTrim(document);
+    return () => {
+      stopModalStacking?.();
+      stopLogoTrim?.();
+    };
   });
 </script>
 
