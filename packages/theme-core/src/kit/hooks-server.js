@@ -26,6 +26,7 @@ import {
 } from "../lib/variables.js";
 import * as environment from "$app/env";
 import { getCredentialsServerSide } from "../lib/services/auth.js";
+import { LOGO_TRIM_COOKIE, logoTrimHeadStyle } from "../lib/logoTrim.js";
 import { createLicenseRuntime } from "./license-runtime.js";
 import { resolveCanonical, route } from "../registry/routes.js";
 import { RUNTIME_SPECIFIERS } from "./specifiers.js";
@@ -371,6 +372,10 @@ ${importMapEntries}
             html.substring(index + IMPORT_MAP_PLACEHOLDER_LEN);
         }
         out = applyPageLang(out);
+        // Marked logos render at their trimmed size at once (lib/logoTrim.js); only when a theme marks any.
+        if (out.includes("data-logo-trim") && out.includes("</head>")) {
+          out = out.replace("</head>", `${logoTrimHeadStyle(cookies.get(LOGO_TRIM_COOKIE))}</head>`);
+        }
         return transformHtml ? transformHtml(out) : out;
       },
     });

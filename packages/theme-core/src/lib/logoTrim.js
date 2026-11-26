@@ -77,17 +77,76 @@ export function trimStyle(box) {
   return { translate: `${round(-cx * scale * 100)}% ${round(-cy * scale * 100)}%`, scale: `${round(scale)}` };
 }
 
+/**
+ * The trim of the site logo is remembered in this cookie (`<logo hash>~<x %>~<y %>~<scale>`), so the server renders the
+ * next pages with it (see logoTrimHeadStyle) and the logo does not grow after the page opened.
+ */
+export const LOGO_TRIM_COOKIE = "pano_logo_trim";
+const HASH = /^[A-Za-z0-9_-]{1,80}$/;
+const NUMBER = /^-?\d{1,4}(\.\d{1,3})?$/;
+
+function logoHash(src) {
+  try {
+    const url = new URL(src, "http://x");
+    if (!url.pathname.endsWith("/website-logo")) return null;
+    const hash = url.searchParams.get("hash");
+    return hash && HASH.test(hash) ? hash : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Parses the cookie; null when it is missing or not exactly the expected shape. */
+export function parseLogoTrimCookie(value) {
+  if (typeof value !== "string") return null;
+  const [hash, x, y, scale, ...rest] = value.split("~");
+  if (rest.length || !HASH.test(hash || "") || ![x, y, scale].every((n) => NUMBER.test(n || ""))) return null;
+  return { hash, x: Number(x), y: Number(y), scale: Number(scale) };
+}
+
+/**
+ * The `<style>` the server puts in the page head: the remembered trim of the site logo, and the other marked logos
+ * kept invisible until they are measured (shown after 1.5 s anyway, should the script not run).
+ */
+export function logoTrimHeadStyle(cookieValue) {
+  const saved = parseLogoTrimCookie(cookieValue);
+  const known = saved ? `[src*="hash=${saved.hash}"]` : "";
+  const rules = [
+    `img[data-logo-trim]:not([data-logo-trimmed])${known ? `:not(${known})` : ""}{opacity:0;animation:pano-logo-reveal 0s 1.5s forwards}`,
+    "@keyframes pano-logo-reveal{to{opacity:1}}",
+  ];
+  if (saved && saved.scale !== 1) {
+    rules.push(`img[data-logo-trim]${known}{translate:${saved.x}% ${saved.y}%;scale:${saved.scale}}`);
+  }
+  return `<style data-pano-logo-trim>${rules.join("")}</style>`;
+}
+
+function remember(src, style, doc) {
+  const hash = logoHash(src);
+  if (!hash || !doc) return;
+  const [x, y] = style ? style.translate.split(" ").map((v) => parseFloat(v)) : [0, 0];
+  const value = `${hash}~${x}~${y}~${style ? style.scale : 1}`;
+  if (!parseLogoTrimCookie(value)) return;
+  try {
+    doc.cookie = `${LOGO_TRIM_COOKIE}=${value}; path=/; max-age=31536000; SameSite=Lax`;
+  } catch {
+    // no cookies: the logo is measured on every page instead
+  }
+}
+
 function apply(img) {
   const src = img.currentSrc || img.src;
   if (!src || !img.complete || !img.naturalWidth) return;
   if (img.dataset.logoTrimmed === src) return;
 
-  if (!boxes.has(src)) boxes.set(src, visibleBox(img));
+  const first = !boxes.has(src);
+  if (first) boxes.set(src, visibleBox(img));
   const style = trimStyle(boxes.get(src));
 
   img.style.translate = style ? style.translate : "";
   img.style.scale = style ? style.scale : "";
   img.dataset.logoTrimmed = src;
+  if (first) remember(src, style, img.ownerDocument);
 }
 
 function watch(img) {
