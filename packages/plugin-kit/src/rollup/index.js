@@ -235,6 +235,8 @@ export async function panoPlugin(options = {}) {
       return;
     }
 
+    failOnUnresolvedImport(warning);
+
     defaultHandler(warning);
   };
 
@@ -387,6 +389,30 @@ function isHostSpecifier(id) {
     id === '@panomc/sdk' ||
     id.startsWith('@panomc/sdk/')
   );
+}
+
+/**
+ * Stops the build on an import Rollup could not resolve. Rollup would otherwise only warn and leave the bare specifier
+ * in the output as an external, and the plugin would break where it runs: in the browser a module the import map does
+ * not know, on the server (SSR under Bun) a package that is not there, which Bun then fetches into its own cache where
+ * its own imports fail (`Cannot find module 'svelte/store'` for `svelte-i18n`). The server build bundles everything, so
+ * a host specifier ends up here too: those name the SDK path that works on both sides.
+ *
+ * @param {import('rollup').RollupLog} warning
+ */
+export function failOnUnresolvedImport(warning) {
+  if (warning.code !== 'UNRESOLVED_IMPORT') return;
+
+  const specifier = warning.exporter ?? '';
+  const importer = warning.id ? ` (imported by ${warning.id})` : '';
+  const hint =
+    specifier === 'svelte-i18n'
+      ? "Use `import { _ } from '@panomc/sdk/utils/language'` instead: it is the host's i18n on the client and on the server."
+      : isHostSpecifier(specifier)
+        ? 'The host provides it on the client only; install it in the plugin so the server build can bundle it.'
+        : "Add the package to the plugin's dependencies, or import a relative file.";
+
+  throw new Error(`[pano-plugin-kit] Cannot resolve '${specifier}'${importer}. ${hint}`);
 }
 
 /**
